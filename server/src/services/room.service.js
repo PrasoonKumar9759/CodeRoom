@@ -71,4 +71,17 @@ export const deleteRoomService=async({roomId},user)=>{
     }
     await room.deleteOne();
 }
+export const updateRoomLanguageService=async({roomId,language})=>{
+    const room = await Room.findOne({ roomId });
+
+    if (!room) {
+        throw new Error("Room not found");
+    }
+
+    room.language = language;
+
+    await room.save();
+
+    return room;
+};
 
