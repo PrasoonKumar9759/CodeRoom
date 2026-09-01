@@ -17,7 +17,9 @@ export const joinRoom=async(req,res)=>{
     })
 }
 export const getRoom=async(req,res)=>{
-    const room=await getRoomService(req.params.roomId);
+    const room=await getRoomService({
+        roomId:req.params.roomId
+    });
     res.status(200).json({
         success:true,
         room,

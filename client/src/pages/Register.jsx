@@ -51,7 +51,7 @@ function Register() {
              <input type="password"
                     placeholder='Password' 
                     value={password}
-                    onChange={(e)=>setPassworde(e.target.value)} 
+                    onChange={(e)=>setPassword(e.target.value)} 
              />
              <button type="submit">
                 Register

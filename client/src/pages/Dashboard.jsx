@@ -42,6 +42,15 @@ const Dashboard = () => {
 
         }
     };
+    const handleJoinRoom = () => {
+
+    if (!roomId.trim()) {
+        toast.error("Enter Room ID");
+        return;
+    }
+
+    navigate(`/room/${roomId.trim()}`);
+    };
 
     return (
         <div>
@@ -63,7 +72,7 @@ const Dashboard = () => {
                 onChange={(e) => setRoomId(e.target.value)}
             />
 
-            <button onClick={() => navigate(`/room/${roomId}`)}>
+            <button onClick={handleJoinRoom}>
                 Join Room
             </button>
 
