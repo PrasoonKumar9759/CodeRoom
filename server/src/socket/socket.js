@@ -1,17 +1,25 @@
+
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
-import {joinRoomService,leaveRoomService,updateRoomLanguageService} from "../services/room.service.js"
+import {
+    joinRoomService,
+    leaveRoomService,
+    updateRoomLanguageService
+} from "../services/room.service.js";
 
 export const registerSocketHandlers = (io) => {
 
-    io.on("connection", async (socket) => {
+    // Authenticate before establishing a Socket.IO connection
+    io.use(async (socket, next) => {
 
         try {
 
-            console.log("New User Connected:", socket.id);
+            const token = socket.handshake.auth?.token;
 
-            const token = socket.handshake.auth.token;
+            if (!token) {
+                return next(new Error("Authentication required"));
+            }
 
             const decoded = jwt.verify(
                 token,
@@ -21,48 +29,145 @@ export const registerSocketHandlers = (io) => {
             const user = await User.findById(decoded.id);
 
             if (!user) {
-                throw new Error("Unauthorized");
+                return next(new Error("User not found"));
             }
 
             socket.user = user;
 
-            console.log(
-                "Connected User:",
-                socket.user.name
-            );
+            next();
+
+        } catch (error) {
+
+            next(new Error("Invalid authentication token"));
+
+        }
+
+    });
 
 
-            // JOIN ROOM
-            socket.on("join-room", async ({ roomId }) => {
+    io.on("connection", (socket) => {
+
+        console.log("Connected:", socket.user.name);
+
+        // Track rooms joined by this socket
+        const joinedRooms = new Set();
+
+
+        // JOIN ROOM
+        socket.on("join-room", async ({ roomId }) => {
+
+            try {
+
+                if (!roomId) {
+                    throw new Error("Room ID is required");
+                }
+
+                // Prevent duplicate joins from the same socket
+                if (joinedRooms.has(roomId)) {
+                    return;
+                }
+
+                const room = await joinRoomService(
+                    { roomId },
+                    socket.user
+                );
+
+                socket.join(roomId);
+                joinedRooms.add(roomId);
+
+                socket.emit("participants", {
+                    participants: room.participants
+                });
+
+                socket.to(roomId).emit("user-joined", {
+                    participant: {
+                        user: {
+                            _id: socket.user._id,
+                            name: socket.user.name
+                        }
+                    }
+                });
+
+                console.log(
+                    `${socket.user.name} joined ${roomId}`
+                );
+
+            } catch (error) {
+
+                socket.emit("room-error", {
+                    message: error.message
+                });
+
+            }
+
+        });
+
+
+        // LEAVE ROOM
+        socket.on("leave-room", async ({ roomId }) => {
+
+            try {
+
+                if (!joinedRooms.has(roomId)) return;
+
+                joinedRooms.delete(roomId);
+
+                await leaveRoomService(
+                    { roomId },
+                    socket.user
+                );
+
+                socket.leave(roomId);
+
+                socket.to(roomId).emit("user-left", {
+                    user: {
+                        id: socket.user._id.toString(),
+                        name: socket.user.name
+                    }
+                });
+
+            } catch (error) {
+
+                console.log("Leave error:", error.message);
+
+            }
+
+        });
+
+
+        // LANGUAGE CHANGE
+        socket.on(
+            "language-change",
+            async ({ roomId, language }) => {
 
                 try {
 
-                    console.log("JOIN ROOM EVENT:", roomId);
+                    if (!joinedRooms.has(roomId)) {
+                        throw new Error("Join the room first");
+                    }
 
-                    await joinRoomService(
-                        { roomId },
-                        socket.user
-                    );
+                    const allowedLanguages = [
+                        "java",
+                        "javascript",
+                        "c++",
+                        "python"
+                    ];
 
-                    socket.join(roomId);
+                    if (!allowedLanguages.includes(language)) {
+                        throw new Error("Invalid language");
+                    }
 
-                    console.log(
-                        `${socket.user.name} joined room ${roomId}`
-                    );
-
-                    socket.to(roomId).emit("user-joined", {
-                        user: {
-                            id: socket.user._id,
-                            name: socket.user.name
-                        }
+                    await updateRoomLanguageService({
+                        roomId,
+                        language
                     });
 
-                } catch (error) {
-
-                    console.log(
-                        "Join room error:",
-                        error.message
+                    socket.to(roomId).emit(
+                        "language-change",
+                        { language }
                     );
+
+                } catch (error) {
 
                     socket.emit("room-error", {
                         message: error.message
@@ -70,11 +175,16 @@ export const registerSocketHandlers = (io) => {
 
                 }
 
-            });
+            }
+        );
 
 
-            // LEAVE ROOM
-            socket.on("leave-room", async ({ roomId }) => {
+        // DISCONNECT
+        socket.on("disconnect", async () => {
+
+            console.log("Disconnected:", socket.user.name);
+
+            for (const roomId of joinedRooms) {
 
                 try {
 
@@ -83,87 +193,22 @@ export const registerSocketHandlers = (io) => {
                         socket.user
                     );
 
-                    socket.leave(roomId);
-
                     socket.to(roomId).emit("user-left", {
                         user: {
-                            id: socket.user._id,
+                            id: socket.user._id.toString(),
                             name: socket.user.name
                         }
                     });
 
                 } catch (error) {
 
-                    console.log(
-                        "Leave room error:",
-                        error.message
-                    );
+                    console.log(error.message);
 
                 }
 
-            });
+            }
 
-
-            // CODE CHANGE
-            socket.on("code-change", ({ roomId, code }) => {
-
-                socket.to(roomId).emit("code-change", {
-                    code
-                });
-
-            });
-
-
-            // LANGUAGE CHANGE
-            socket.on(
-                "language-change",
-                async ({ roomId, language }) => {
-
-                    try {
-
-                        await updateRoomLanguageService({
-                            roomId,
-                            language
-                        });
-
-                        socket.to(roomId).emit(
-                            "language-change",
-                            { language }
-                        );
-
-                    } catch (error) {
-
-                        console.log(
-                            "Language change error:",
-                            error.message
-                        );
-
-                    }
-
-                }
-            );
-
-
-            // DISCONNECT
-            socket.on("disconnect", () => {
-
-                console.log(
-                    "User Disconnected:",
-                    socket.id
-                );
-
-            });
-
-        } catch (error) {
-
-            console.log(
-                "Socket authentication failed:",
-                error.message
-            );
-
-            socket.disconnect(true);
-
-        }
+        });
 
     });
 
