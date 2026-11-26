@@ -10,11 +10,9 @@ import {
 
 export const registerSocketHandlers = (io) => {
 
-    // Authenticate before establishing a Socket.IO connection
+    // AUTHENTICATION MIDDLEWARE
     io.use(async (socket, next) => {
-
         try {
-
             const token = socket.handshake.auth?.token;
 
             if (!token) {
@@ -33,53 +31,50 @@ export const registerSocketHandlers = (io) => {
             }
 
             socket.user = user;
-
             next();
 
         } catch (error) {
-
             next(new Error("Invalid authentication token"));
-
         }
-
     });
 
 
+    // CONNECTION
     io.on("connection", (socket) => {
 
         console.log("Connected:", socket.user.name);
 
-        // Track rooms joined by this socket
+        // Tracks rooms joined by this socket only.
         const joinedRooms = new Set();
 
 
         // JOIN ROOM
-        socket.on("join-room", async ({ roomId }) => {
-
+        socket.on("join-room", async ({ roomId } = {}) => {
             try {
-
-                if (!roomId) {
-                    throw new Error("Room ID is required");
+                if (!roomId || typeof roomId !== "string") {
+                    throw new Error("Valid room ID is required");
                 }
 
-                // Prevent duplicate joins from the same socket
-                if (joinedRooms.has(roomId)) {
+                const normalizedRoomId = roomId.trim().toUpperCase();
+
+                // Prevent duplicate joins from the same socket.
+                if (joinedRooms.has(normalizedRoomId)) {
                     return;
                 }
 
                 const room = await joinRoomService(
-                    { roomId },
+                    { roomId: normalizedRoomId },
                     socket.user
                 );
 
-                socket.join(roomId);
-                joinedRooms.add(roomId);
+                socket.join(normalizedRoomId);
+                joinedRooms.add(normalizedRoomId);
 
                 socket.emit("participants", {
                     participants: room.participants
                 });
 
-                socket.to(roomId).emit("user-joined", {
+                socket.to(normalizedRoomId).emit("user-joined", {
                     participant: {
                         user: {
                             _id: socket.user._id,
@@ -89,36 +84,111 @@ export const registerSocketHandlers = (io) => {
                 });
 
                 console.log(
-                    `${socket.user.name} joined ${roomId}`
+                    `${socket.user.name} joined ${normalizedRoomId}`
                 );
 
             } catch (error) {
-
                 socket.emit("room-error", {
                     message: error.message
                 });
-
             }
-
         });
 
 
         // LEAVE ROOM
-        socket.on("leave-room", async ({ roomId }) => {
-
+        socket.on("leave-room", async ({ roomId } = {}) => {
             try {
+                if (!roomId || typeof roomId !== "string") {
+                    throw new Error("Valid room ID is required");
+                }
 
-                if (!joinedRooms.has(roomId)) return;
+                const normalizedRoomId = roomId.trim().toUpperCase();
 
-                joinedRooms.delete(roomId);
+                if (!joinedRooms.has(normalizedRoomId)) {
+                    return;
+                }
 
+                // Remove persistent membership.
                 await leaveRoomService(
-                    { roomId },
+                    { roomId: normalizedRoomId },
                     socket.user
                 );
 
-                socket.leave(roomId);
+                // Remove this socket from the room.
+                socket.leave(normalizedRoomId);
+                joinedRooms.delete(normalizedRoomId);
 
+                socket.to(normalizedRoomId).emit("user-left", {
+                    user: {
+                        id: socket.user._id.toString(),
+                        name: socket.user.name
+                    }
+                });
+
+                console.log(
+                    `${socket.user.name} left ${normalizedRoomId}`
+                );
+
+            } catch (error) {
+                socket.emit("room-error", {
+                    message: error.message
+                });
+            }
+        });
+
+
+        // LANGUAGE CHANGE
+        socket.on("language-change", async ({ roomId, language } = {}) => {
+            try {
+                if (!roomId || typeof roomId !== "string") {
+                    throw new Error("Valid room ID is required");
+                }
+
+                const normalizedRoomId = roomId.trim().toUpperCase();
+
+                if (!joinedRooms.has(normalizedRoomId)) {
+                    throw new Error("Join the room first");
+                }
+
+                const allowedLanguages = [
+                    "java",
+                    "javascript",
+                    "c++",
+                    "python"
+                ];
+
+                if (!allowedLanguages.includes(language)) {
+                    throw new Error("Invalid language");
+                }
+
+                await updateRoomLanguageService({
+                    roomId: normalizedRoomId,
+                    language
+                });
+
+                // Notify everyone except the sender.
+                socket.to(normalizedRoomId).emit(
+                    "language-change",
+                    { language }
+                );
+
+            } catch (error) {
+                socket.emit("room-error", {
+                    message: error.message
+                });
+            }
+        });
+
+
+        // DISCONNECTING
+        socket.on("disconnecting", () => {
+
+            console.log("Disconnecting:", socket.user.name);
+
+            for (const roomId of joinedRooms) {
+
+                // Notify other connected users.
+                // Do NOT remove persistent MongoDB membership here.
                 socket.to(roomId).emit("user-left", {
                     user: {
                         id: socket.user._id.toString(),
@@ -126,88 +196,17 @@ export const registerSocketHandlers = (io) => {
                     }
                 });
 
-            } catch (error) {
-
-                console.log("Leave error:", error.message);
-
             }
-
         });
 
 
-        // LANGUAGE CHANGE
-        socket.on(
-            "language-change",
-            async ({ roomId, language }) => {
-
-                try {
-
-                    if (!joinedRooms.has(roomId)) {
-                        throw new Error("Join the room first");
-                    }
-
-                    const allowedLanguages = [
-                        "java",
-                        "javascript",
-                        "c++",
-                        "python"
-                    ];
-
-                    if (!allowedLanguages.includes(language)) {
-                        throw new Error("Invalid language");
-                    }
-
-                    await updateRoomLanguageService({
-                        roomId,
-                        language
-                    });
-
-                    socket.to(roomId).emit(
-                        "language-change",
-                        { language }
-                    );
-
-                } catch (error) {
-
-                    socket.emit("room-error", {
-                        message: error.message
-                    });
-
-                }
-
-            }
-        );
-
-
         // DISCONNECT
-        socket.on("disconnect", async () => {
+        socket.on("disconnect", (reason) => {
+            console.log(
+                `Disconnected: ${socket.user.name}. Reason: ${reason}`
+            );
 
-            console.log("Disconnected:", socket.user.name);
-
-            for (const roomId of joinedRooms) {
-
-                try {
-
-                    await leaveRoomService(
-                        { roomId },
-                        socket.user
-                    );
-
-                    socket.to(roomId).emit("user-left", {
-                        user: {
-                            id: socket.user._id.toString(),
-                            name: socket.user.name
-                        }
-                    });
-
-                } catch (error) {
-
-                    console.log(error.message);
-
-                }
-
-            }
-
+            joinedRooms.clear();
         });
 
     });
