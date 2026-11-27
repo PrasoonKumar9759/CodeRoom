@@ -1,31 +1,44 @@
-import jwt from 'jsonwebtoken'
-import User from "../models/User.js"
-export const protect=async (req,res,next)=>{
-    // Check Authorization header
-    const authHeader=req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    throw new Error("Unauthorized");
+import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+
+const rejectUnauthorized = (res) => res.status(401).json({
+    success: false,
+    message: "Unauthorized",
+});
+
+export const protect = async (req, res, next) => {
+    const match = req.headers.authorization?.match(/^Bearer\s+(.+)$/i);
+    if (!match) {
+        return rejectUnauthorized(res);
     }
 
-    // Extract token
-    const token=authHeader.split(" ")[1];
-
-   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    const user = await User.findById(decoded.id);
-
-    if (!user) {
-        throw new Error("Unauthorized");
+    if (!process.env.JWT_SECRET) {
+        return next(new Error("JWT_SECRET is not configured"));
     }
 
-    req.user = user;
+    let decoded;
+    try {
+        decoded = jwt.verify(match[1].trim(), process.env.JWT_SECRET);
+    } catch (error) {
+        if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.NotBeforeError) {
+            return rejectUnauthorized(res);
+        }
+        return next(error);
+    }
 
-    next();
+    if (!decoded || typeof decoded !== "object" || !decoded.id) {
+        return rejectUnauthorized(res);
+    }
 
-} catch (error) {
+    try {
+        const user = await User.findById(decoded.id);
+        if (!user) {
+            return rejectUnauthorized(res);
+        }
 
-    throw new Error("Unauthorized");
-
-}
-}
+        req.user = user;
+        return next();
+    } catch (error) {
+        return next(error);
+    }
+};
