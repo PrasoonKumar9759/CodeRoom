@@ -11,6 +11,16 @@ function Brand({ compact = false }) {
     );
 }
 
+function ThemeToggle({ theme, onToggle }) {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+
+    return (
+        <button className="button button-quiet button-small theme-toggle" type="button" aria-label={`Switch to ${nextTheme} theme`} aria-pressed={theme === "dark"} title={`Switch to ${nextTheme} theme`} onClick={onToggle}>
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+        </button>
+    );
+}
+
 function Navbar({ dashboard = false }) {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
@@ -55,5 +65,5 @@ function Navbar({ dashboard = false }) {
     );
 }
 
-export { Brand };
+export { Brand, ThemeToggle };
 export default Navbar;

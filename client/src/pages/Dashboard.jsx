@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Brand } from "../components/Navbar";
+import { Brand, ThemeToggle } from "../components/Navbar";
 import Icon from "../components/Icon";
 import { useAuth } from "../context/useAuth";
 import api from "../services/api";
@@ -16,7 +16,7 @@ function getRooms(key) {
     }
 }
 
-function Dashboard() {
+function Dashboard({ theme, onThemeToggle }) {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const userKey = user?._id || user?.id || "current";
@@ -87,6 +87,7 @@ function Dashboard() {
                 <div className="nav-account">
                     <span className="nav-status"><span className="status-dot" />Workspace ready</span>
                     <span className="avatar" title={user?.name}>{(user?.name || "U").slice(0, 1).toUpperCase()}</span>
+                    <ThemeToggle theme={theme} onToggle={onThemeToggle} />
                     <button className="button button-quiet button-small" onClick={handleLogout} type="button">
                         <Icon name="logout" size={15} /> Sign out
                     </button>

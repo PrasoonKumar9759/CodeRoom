@@ -4,9 +4,9 @@ import User from "../models/User.js";
 
 import {
     joinRoomService,
-    leaveRoomService,
     updateRoomLanguageService
 } from "../services/room.service.js";
+import { createRoomMessageService } from "../services/chat.service.js";
 
 export const registerSocketHandlers = (io) => {
 
@@ -108,12 +108,6 @@ export const registerSocketHandlers = (io) => {
                     return;
                 }
 
-                // Remove persistent membership.
-                await leaveRoomService(
-                    { roomId: normalizedRoomId },
-                    socket.user
-                );
-
                 // Remove this socket from the room.
                 socket.leave(normalizedRoomId);
                 joinedRooms.delete(normalizedRoomId);
@@ -136,6 +130,31 @@ export const registerSocketHandlers = (io) => {
             }
         });
 
+        // PERSISTED ROOM CHAT
+        socket.on("send-message", async (payload = {}, acknowledge) => {
+            const respond = typeof acknowledge === "function" ? acknowledge : () => {};
+            try {
+                const { roomId, content } = payload || {};
+                if (!roomId || typeof roomId !== "string") {
+                    throw new Error("Valid room ID is required");
+                }
+
+                const normalizedRoomId = roomId.trim().toUpperCase();
+                if (!joinedRooms.has(normalizedRoomId)) {
+                    throw new Error("Join the room before sending a message");
+                }
+
+                const message = await createRoomMessageService(
+                    { roomId: normalizedRoomId, content },
+                    socket.user
+                );
+
+                io.to(normalizedRoomId).emit("chat-message", { message });
+                respond({ success: true });
+            } catch (error) {
+                respond({ success: false, message: error.message });
+            }
+        });
 
         // LANGUAGE CHANGE
         socket.on("language-change", async ({ roomId, language } = {}) => {

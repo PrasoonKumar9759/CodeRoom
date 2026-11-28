@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Brand } from "../components/Navbar";
+import { Brand, ThemeToggle } from "../components/Navbar";
 import Icon from "../components/Icon";
 import { useAuth } from "../context/useAuth";
 import api from "../services/api";
 
 const currentYear = new Date().getFullYear();
 
-function Login() {
+function Login({ theme, onThemeToggle }) {
     const [form, setForm] = useState({ email: "", password: "" });
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const { login } = useAuth();
@@ -32,7 +33,7 @@ function Login() {
 
     return (
         <main className="auth-page">
-            <div className="auth-topbar"><Brand /><Link to="/">Back to home <Icon name="arrowUpRight" size={14} /></Link></div>
+            <div className="auth-topbar"><Brand /><div className="auth-top-actions"><ThemeToggle theme={theme} onToggle={onThemeToggle} /><Link to="/">Back to home <Icon name="arrowUpRight" size={14} /></Link></div></div>
             <div className="auth-layout">
                 <section className="auth-panel">
                     <div className="auth-heading">
@@ -45,7 +46,12 @@ function Login() {
                         <label htmlFor="email">Email address</label>
                         <input id="email" type="email" autoComplete="email" placeholder="you@company.com" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
                         <div className="label-row"><label htmlFor="password">Password</label></div>
-                        <input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
+                        <div className="password-field">
+                            <input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
+                            <button className="password-toggle" type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+                                <Icon name={showPassword ? "eyeOff" : "eye"} size={17} />
+                            </button>
+                        </div>
                         <button className="button button-primary button-large auth-submit" disabled={busy} type="submit">
                             {busy ? "Signing you in…" : "Sign in"} {!busy && <Icon name="arrow" size={16} />}
                         </button>

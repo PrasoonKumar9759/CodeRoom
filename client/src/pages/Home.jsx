@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { Brand } from "../components/Navbar";
+import { Brand, ThemeToggle } from "../components/Navbar";
 import Icon from "../components/Icon";
 import heroImage from "../assets/hero.png";
 
@@ -15,7 +15,7 @@ const previewCode = [
     ["08", "", ");", ""],
 ];
 
-function Home() {
+function Home({ theme, onThemeToggle }) {
     const { user } = useAuth();
     const destination = user ? "/dashboard" : "/register";
 
@@ -27,6 +27,7 @@ function Home() {
                     <nav className="nav-links" aria-label="Main navigation">
                         <a href="#how-it-works">How it works</a>
                         <a href="#features">Features</a>
+                        <ThemeToggle theme={theme} onToggle={onThemeToggle} />
                         {user ? (
                             <Link className="button button-primary button-small" to="/dashboard">
                                 Open workspace <Icon name="arrow" size={15} />

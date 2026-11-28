@@ -1,5 +1,7 @@
 
 import Room from "../models/Room.js";
+import RoomMessage from "../models/RoomMessage.js";
+import AppError from "../utils/AppError.js";
 
 const generateRoomId = () => {
     return Math.random()
@@ -12,7 +14,7 @@ const generateRoomId = () => {
 export const createRoomService = async ({ title, language }, user) => {
 
     if (!title || !title.trim()) {
-        throw new Error("Room title is required");
+        throw new AppError("Room title is required", 400);
     }
 
     const roomId = generateRoomId();
@@ -36,8 +38,8 @@ export const createRoomService = async ({ title, language }, user) => {
 // JOIN ROOM
 export const joinRoomService = async ({ roomId }, user) => {
 
-    if (!roomId) {
-        throw new Error("Room ID is required");
+    if (typeof roomId !== "string" || !roomId.trim()) {
+        throw new AppError("Room ID is required", 400);
     }
 
     const room = await Room.findOne({
@@ -45,7 +47,7 @@ export const joinRoomService = async ({ roomId }, user) => {
     });
 
     if (!room) {
-        throw new Error("Room not found");
+        throw new AppError("Room not found", 404);
     }
 
     const alreadyJoined = room.participants.some(
@@ -69,20 +71,24 @@ export const joinRoomService = async ({ roomId }, user) => {
 // GET ROOM
 export const getRoomService = async ({ roomId }, user) => {
 
+    if (typeof roomId !== "string" || !roomId.trim()) {
+        throw new AppError("Room ID is required", 400);
+    }
+
     const room = await Room.findOne({
         roomId: roomId.trim().toUpperCase()
     }).populate("participants.user", "name email");
 
     if (!room) {
-        throw new Error("Room not found");
+        throw new AppError("Room not found", 404);
     }
 
     const isMember = room.participants.some(
-        participant => participant.user._id.equals(user._id)
+        participant => participant.user?._id?.equals(user._id)
     );
 
     if (!isMember) {
-        throw new Error("You are not a member of this room");
+        throw new AppError("You are not a member of this room", 403);
     }
 
     return room;
@@ -92,12 +98,16 @@ export const getRoomService = async ({ roomId }, user) => {
 // LEAVE ROOM
 export const leaveRoomService = async ({ roomId }, user) => {
 
+    if (typeof roomId !== "string" || !roomId.trim()) {
+        throw new AppError("Room ID is required", 400);
+    }
+
     const room = await Room.findOne({
         roomId: roomId.trim().toUpperCase()
     });
 
     if (!room) {
-        throw new Error("Room not found");
+        throw new AppError("Room not found", 404);
     }
 
     const isMember = room.participants.some(
@@ -105,7 +115,7 @@ export const leaveRoomService = async ({ roomId }, user) => {
     );
 
     if (!isMember) {
-        throw new Error("You are not a member of this room");
+        throw new AppError("You are not a member of this room", 403);
     }
 
     room.participants = room.participants.filter(
@@ -121,18 +131,23 @@ export const leaveRoomService = async ({ roomId }, user) => {
 // DELETE ROOM
 export const deleteRoomService = async ({ roomId }, user) => {
 
+    if (typeof roomId !== "string" || !roomId.trim()) {
+        throw new AppError("Room ID is required", 400);
+    }
+
     const room = await Room.findOne({
         roomId: roomId.trim().toUpperCase()
     });
 
     if (!room) {
-        throw new Error("Room not found");
+        throw new AppError("Room not found", 404);
     }
 
     if (!room.owner.equals(user._id)) {
-        throw new Error("Only the room owner can delete this room");
+        throw new AppError("Only the room owner can delete this room", 403);
     }
 
+    await RoomMessage.deleteMany({ room: room._id });
     await room.deleteOne();
 
     return true;
@@ -142,12 +157,16 @@ export const deleteRoomService = async ({ roomId }, user) => {
 // UPDATE LANGUAGE
 export const updateRoomLanguageService = async ({ roomId, language }) => {
 
+    if (typeof roomId !== "string" || !roomId.trim()) {
+        throw new AppError("Room ID is required", 400);
+    }
+
     const room = await Room.findOne({
         roomId: roomId.trim().toUpperCase()
     });
 
     if (!room) {
-        throw new Error("Room not found");
+        throw new AppError("Room not found", 404);
     }
 
     const allowedLanguages = [
@@ -158,7 +177,7 @@ export const updateRoomLanguageService = async ({ roomId, language }) => {
     ];
 
     if (!allowedLanguages.includes(language)) {
-        throw new Error("Invalid language");
+        throw new AppError("Invalid language", 400);
     }
 
     room.language = language;
